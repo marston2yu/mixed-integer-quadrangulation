@@ -1,31 +1,40 @@
-# Mixed-integer quadrangulation
+# Mixed-Integer Quadrangulation
 
-This project emanated from the requirement of the mixed-integer quadrangulation algorithm that is adopt by many recent study on quad meshing.
-The current third-party implementation in libigl(v2.5.0) has two major restrictions:
-1. Feature constraints are not fully supported. A single face constraints is used in the tutorial.
-2. Mixed-integer solver in the CoMiSo library is not properly configured, resulting in a poor performance comparing to the original paper. The performance crack is obvious when proper feature constraints is enforced.
+This project implements a mixed-integer quadrangulation algorithm based on recent research in quad mesh generation. The implementation addresses limitations in the third-party implementation found in libigl (v2.5.0), which has two major restrictions:
 
-We fix the above problem by:
-1. Fix sparse matrix construction in libigl, please refer to [pull request](https://github.com/libigl/libigl/pull/1601) request.
-2. Add support for feature constraint specification.
-3. The configuration in [libigl-comiso](https://github.com/libigl/CoMISo) use `Eigen::SimplicialLDLT` for linear presolution for the integer rounding. We configure CoMiSo with SuiteSparse.
+1. **Limited feature constraint support** - Only single face constraints are supported in the tutorial
+2. **Suboptimal solver configuration** - The CoMiSo library's mixed-integer solver is not properly configured, leading to poor performance compared to the original paper, especially when feature constraints are enforced
 
-## Note on MIQ format.
-The MIQ supplementary material contains a ini(.ndf) file for field:
-- [Theta] angle-based field. Rotation is based on the edge [v0, v2] in the triangle mesh.
-- [Constraints] constraint face index and values.
-- [Singularities] singularities index and values.
-We write a script for visualizing the face constraint.
-```shell
+## Improvements
+
+We address these issues by:
+
+1. **Fixing sparse matrix construction in libigl** - See [pull request #1601](https://github.com/libigl/libigl/pull/1601)
+2. **Adding comprehensive feature constraint specification**
+3. **Optimizing solver configuration** - Configuring CoMiSo with SuiteSparse instead of Eigen's `SimplicialLDLT` for linear presolution during integer rounding
+
+## MIQ Format Notes
+
+The MIQ supplementary material includes a `.ndf` file containing:
+- **[Theta]** - Angle-based field with rotation based on edge `[v0, v2]` in the triangle mesh
+- **[Constraints]** - Constraint face indices and values
+- **[Singularities]** - Singularity indices and values
+
+We provide a visualization script for face constraints:
+```bash
 vis --mesh=<mesh file> --constraint=<ndf file>
 ```
-<img src="image/face-constraint.png" width="200px"><img src="image/face-constraint-zoom.png" width="200px">
-However, the file does not provide a feature constraint that both the field and the parameterization should be aligned with. A naive option is to use dihedral-angle threshold(like 2/3*pi) to filter these edges and then making neighboring field to align with these edges. The pipeline could be implemented in Directional. The face constraint to generate the field is stored in `<object>.face-constraint.ndf`.
 
-## Requirement
-All library is downloaded and configured with cmake.
-An additional dynamic library is required. In linux, it could be configured by following:
-```shell
+<img src="image/face-constraint.png" width="200px"><img src="image/face-constraint-zoom.png" width="200px">
+
+The `.ndf` files don't include feature constraints for field and parameterization alignment. A practical approach uses a dihedral-angle threshold (e.g., 2/3π) to filter edges and align neighboring fields. This pipeline can be implemented in [Directional](https://github.com/avaxman/Directional), with face constraints stored in `<object>.face-constraint.ndf`.
+
+## Requirements
+
+All libraries are downloaded and configured via CMake. Additional dynamic libraries are required:
+
+### Linux Installation
+```bash
 sudo apt-get install \
   git \
   build-essential \
@@ -40,34 +49,39 @@ sudo apt-get install \
   libxcursor-dev \
   libsuitesparse-dev
 ```
-The optional `mold` linker could be installed to accelerate linking process:
-```shell
-sudo apt install mold
-```
+
+> Optional: Mold Linker (for faster linking)
+>`sudo apt install mold`
+
 ## Usage
-```shell
+
+```bash
 miq --object=<object name> --input-dir=<input directory>
 ```
-The input include `.obj, .field, .edge-constraint.ndf, .match, .sing`
 
-The output is a `<object>_sp.obj` with per-wedge parameterization. The QEx could be used for extracting quad mesh.
+**Input files:** `.obj`, `.field`, `.face-constraint.ndf`, `.match`, `.sing`
 
-## Comparison
-We compare the performance of SuiteSparse and Eigen implementation. The later could be generate by replacing `build/_deps/libigl-src/cmake/recipes/external/comiso.cmake` with the one in [libigl](https://github.com/libigl/libigl/blob/v2.4.0/cmake/recipes/external/comiso.cmake) and reconfiguring cmake project. Note the sparse problem is fixed in both implementation or an tremendous slow down will occur.
+**Output:** `<object>_sp.obj` with per-wedge parameterization. Use [QEx](https://github.com/jcosborn/qex) for quad mesh extraction.
 
-|object|face|constraint edge|Eigen time|**SuiteSparse time**|result|
-|---|---|---|---|---|---|
-|fandisk|14454|681|11.797|7.180|<img src="image/fandisk.png" width="200px">|
-|blockLP|4072|497|8.572|4.575|<img src="image/blockLP.png" width="200px">|
-|joint|41808|840|57.862|33.431|<img src="image/joint.png" width="200px">|
-|sculpt|7342|384|7.841|4.137|<img src="image/sculpt.png" width="200px">|
-|bunny|5792|0|18.713|7.914|<img src="image/bunny.png" width="200px">|
+## Performance Comparison
 
-A approximate 45% of acceleration is observed.
+We compare SuiteSparse and Eigen implementations. The Eigen version can be generated by replacing `build/_deps/libigl-src/cmake/recipes/external/comiso.cmake` with the [libigl version](https://github.com/libigl/libigl/blob/v2.4.0/cmake/recipes/external/comiso.cmake) and reconfiguring the CMake project. Note: The sparse matrix fix is applied to both implementations to avoid significant slowdown.
 
-## Future Plan
-- [ ] Field generation.
-- [ ] Flip preventing in parameterization.
+| Object | Faces | Constraint Edges | Eigen Time | **SuiteSparse Time** | Result |
+|--------|-------|------------------|------------|----------------------|--------|
+| fandisk | 14,454 | 681 | 11.797s | **7.180s** | <img src="image/fandisk.png" width="200px"> |
+| blockLP | 4,072 | 497 | 8.572s | **4.575s** | <img src="image/blockLP.png" width="200px"> |
+| joint | 41,808 | 840 | 57.862s | **33.431s** | <img src="image/joint.png" width="200px"> |
+| sculpt | 7,342 | 384 | 7.841s | **4.137s** | <img src="image/sculpt.png" width="200px"> |
+| bunny | 5,792 | 0 | 18.713s | **7.914s** | <img src="image/bunny.png" width="200px"> |
 
-## Literature
-David Bommes, Henrik Zimmer, and Leif Kobbelt. 2009. Mixed-integer quadrangulation. ACM Trans. Graph. 28, 3, Article 77 (August 2009), 10 pages. https://doi.org/10.1145/1531326.1531383
+**Approximately 45% acceleration observed with SuiteSparse.**
+
+## Future Plans
+
+- [ ] Field generation improvements
+- [ ] Flip prevention in parameterization
+
+## References
+
+David Bommes, Henrik Zimmer, and Leif Kobbelt. 2009. **Mixed-integer quadrangulation.** *ACM Trans. Graph.* 28, 3, Article 77 (August 2009), 10 pages. https://doi.org/10.1145/1531326.1531383
